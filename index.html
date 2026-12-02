@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>EAR DRILL — 즉흥연주 귀 트레이너</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script type="module">
+  // real sampled acoustic guitar (General MIDI soundfont), not a synth patch —
+  // runs purely client-side over HTTPS CDN fetches, so it still works from file://
+  import { Soundfont } from "https://unpkg.com/smplr@1.3.0/dist/index.mjs";
+  window.SmplrSoundfont = Soundfont;
+</script>
+<style>
+  :root{
+    --bg:#0b0b0d;
+    --panel:#17181c;
+    --panel-2:#1f2026;
+    --ridge:#2a2c34;
+    --ink:#e9e6df;
+    --dim:#8b8a86;
+    --amber:#f5a623;
+    --amber-soft:#ffcf7a;
+    --green:#3fd98a;
+    --red:#ff5b5b;
+    --blue:#5bc2ff;
+    --shadow:0 18px 40px rgba(0,0,0,.55);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Chakra Petch",sans-serif;
+    background:
+      radial-gradient(1200px 700px at 78% -10%, rgba(245,166,35,.10), transparent 60%),
+      radial-gradient(900px 600px at 0% 110%, rgba(91,194,255,.06), transparent 55%),
+      var(--bg);
+    color:var(--ink);
+    min-height:100%;
+    letter-spacing:.3px;
+    -webkit-font-smoothing:antialiased;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:999;opacity:.045;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 22px 60px;position:relative;z-index:1}
+
+  /* ---------- header ---------- */
+  .brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+  .logo{
+    width:46px;height:46px;border-radius:11px;flex:none;position:relative;
+    background:linear-gradient(145deg,#2a2c34,#121317);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08), var(--shadow);
+    display:grid;place-items:center;
+  }
+  .logo span{width:14px;height:14px;border-radius:50%;background:var(--amber);
+    box-shadow:0 0 14px var(--amber),0 0 3px #fff inset;animation:pulse 2.4s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.45}}
+  .brand h1{font-size:23px;font-weight:700;letter-spacing:3px}
+  .brand .tag{font-family:"DM Mono",monospace;color:var(--dim);font-size:12px;letter-spacing:1px}
+
+  .screen{display:none}
+  .screen.on{display:block;animation:fade .45s ease both}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* ---------- panels ---------- */
+  .panel{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--ridge);border-radius:16px;padding:22px;
+    box-shadow:var(--shadow), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+  .field{margin-bottom:20px}
+  .field:last-child{margin-bottom:0}
+  .label{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:11px}
+  .label b{font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--amber-soft)}
+  .label .val{font-family:"DM Mono",monospace;font-size:15px;color:var(--ink);
+    background:#0c0d10;border:1px solid var(--ridge);border-radius:7px;padding:3px 10px;min-width:54px;text-align:center}
+
+  /* chips */
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{
+    font-family:"DM Mono",monospace;font-size:14px;padding:9px 13px;border-radius:9px;cursor:pointer;
+    background:#0e0f13;border:1px solid var(--ridge);color:var(--dim);transition:.16s;user-select:none;
+  }
+  .chip:hover{border-color:#43454f;color:var(--ink)}
+  .chip.sel{background:var(--amber);color:#1a1205;border-color:var(--amber);font-weight:500;
+    box-shadow:0 0 16px rgba(245,166,35,.4)}
+
+  /* range */
+  input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:6px;
+    background:linear-gradient(90deg,var(--amber) var(--p,40%),#2a2c34 var(--p,40%));outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff,#d98f14);border:2px solid #241a08;cursor:pointer;
+    box-shadow:0 2px 6px rgba(0,0,0,.6)}
+
+  /* toggles / instrument pads */
+  .pads{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:560px){.pads{grid-template-columns:repeat(2,1fr)}}
+  .pad{
+    position:relative;background:#0e0f13;border:1px solid var(--ridge);border-radius:13px;
+    padding:16px 12px 13px;text-align:center;cursor:pointer;transition:.16s;user-select:none;
+  }
+  .pad .led{width:9px;height:9px;border-radius:50%;background:#34363e;margin:0 auto 11px;transition:.16s}
+  .pad .ic{font-size:26px;line-height:1;margin-bottom:8px}
+  .pad .nm{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--dim)}
+  .pad.on{border-color:var(--amber);background:linear-gradient(180deg,#241d10,#14110a)}
+  .pad.on .led{background:var(--amber);box-shadow:0 0 12px var(--amber)}
+  .pad.on .nm{color:var(--amber-soft)}
+
+  /* big button */
+  .btn{
+    font-family:"Chakra Petch",sans-serif;font-weight:700;letter-spacing:3px;text-transform:uppercase;
+    border:none;border-radius:13px;padding:17px;width:100%;font-size:16px;cursor:pointer;transition:.16s;
+    background:linear-gradient(180deg,var(--amber-soft),var(--amber));color:#231703;
+    box-shadow:0 10px 24px rgba(245,166,35,.28), inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  .btn:hover{filter:brightness(1.07);transform:translateY(-1px)}
+  .btn:active{transform:translateY(1px)}
+  .btn.ghost{background:#161720;color:var(--ink);border:1px solid var(--ridge);box-shadow:none}
+  .btn.ghost:hover{border-color:#484b57}
+  .hint{font-family:"DM Mono",monospace;font-size:11.5px;color:var(--dim);margin-top:10px;line-height:1.6}
+
+  /* ---------- play screen ---------- */
+  .readout{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+  .rd{background:#0a0b0e;border:1px solid var(--ridge);border-radius:12px;padding:11px 16px;min-width:92px;
+    box-shadow:inset 0 2px 8px rgba(0,0,0,.6)}
+  .rd .k{font-size:10px;letter-spacing:2px;color:var(--dim);text-transform:uppercase}
+  .rd .v{font-family:"DM Mono",monospace;font-size:24px;color:var(--amber);
+    text-shadow:0 0 14px rgba(245,166,35,.55);line-height:1.15}
+  .rd .v.sm{font-size:17px;color:var(--amber-soft);text-shadow:none}
+  .rd.score .v{color:var(--green);text-shadow:0 0 12px rgba(63,217,138,.4)}
+  .spacer{flex:1}
+
+  .beats{display:flex;gap:7px;align-items:center;margin:4px 0 20px}
+  .beat{width:11px;height:11px;border-radius:50%;background:#2a2c34;transition:.08s}
+  .beat.hit{background:var(--amber);box-shadow:0 0 12px var(--amber);transform:scale(1.25)}
+
+  .slots{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+  .slot{
+    flex:1 1 120px;min-width:110px;background:#0d0e12;border:1.5px solid var(--ridge);border-radius:14px;
+    padding:18px 12px;text-align:center;transition:.18s;position:relative;cursor:pointer;overflow:hidden;
+  }
+  .slot .idx{position:absolute;top:7px;left:10px;font-family:"DM Mono",monospace;font-size:11px;color:#55565e}
+  .slot .guess{font-family:"DM Mono",monospace;font-size:13px;color:var(--blue);min-height:17px;margin-bottom:6px;margin-top:6px}
+  .slot .deg{font-size:30px;font-weight:700;letter-spacing:1px;color:#3a3b43;transition:.18s}
+  .slot .chd{font-family:"DM Mono",monospace;font-size:12px;color:var(--dim);margin-top:4px;min-height:15px}
+  .slot.active{border-color:var(--amber);box-shadow:0 0 22px rgba(245,166,35,.35)}
+  .slot.playing{background:linear-gradient(180deg,#241d10,#111216)}
+  .slot.playing .deg{color:var(--amber-soft)}
+  .slot.sel{border-color:var(--blue);box-shadow:0 0 18px rgba(91,194,255,.3)}
+  .slot.revealed .deg{color:var(--ink)}
+  .slot.correct{border-color:var(--green);box-shadow:0 0 18px rgba(63,217,138,.32)}
+  .slot.correct .deg{color:var(--green)}
+  .slot.wrong{border-color:var(--red);box-shadow:0 0 18px rgba(255,91,91,.3)}
+  .slot.wrong .deg{color:var(--red)}
+
+  .palette-label{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);margin-bottom:11px}
+  .palette{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:22px}
+  .pbtn{font-family:"DM Mono",monospace;font-size:16px;padding:12px 16px;border-radius:11px;cursor:pointer;
+    background:#12131a;border:1px solid var(--ridge);color:var(--ink);transition:.14s;min-width:58px;text-align:center}
+  .pbtn:hover{border-color:var(--blue);color:var(--blue);transform:translateY(-1px)}
+  .pbtn:active{transform:translateY(1px)}
+
+  .controls{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:560px){.controls{grid-template-columns:repeat(2,1fr)}}
+  .ctl{font-family:"Chakra Petch";font-weight:600;letter-spacing:1.5px;text-transform:uppercase;font-size:13px;
+    border:1px solid var(--ridge);border-radius:12px;padding:15px 10px;cursor:pointer;background:#13141a;color:var(--ink);
+    transition:.15s;display:flex;align-items:center;justify-content:center;gap:7px}
+  .ctl:hover{border-color:#484b57;transform:translateY(-1px)}
+  .ctl.primary{background:linear-gradient(180deg,var(--amber-soft),var(--amber));color:#231703;border:none}
+  .ctl.good{border-color:var(--green);color:var(--green)}
+  .ctl .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)}
+
+  .live{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px;padding-top:18px;border-top:1px dashed var(--ridge)}
+  .live .mini{font-family:"DM Mono",monospace;font-size:12px;padding:8px 13px;border-radius:9px;cursor:pointer;
+    background:#0e0f13;border:1px solid var(--ridge);color:var(--dim);transition:.14s;user-select:none}
+  .live .mini.on{color:var(--amber);border-color:var(--amber);background:#1b1509}
+  .live .mini .d{display:inline-block;width:7px;height:7px;border-radius:50%;background:#34363e;margin-right:7px;vertical-align:middle}
+  .live .mini.on .d{background:var(--amber);box-shadow:0 0 8px var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="logo"><span></span></div>
+    <div>
+      <h1>EAR&nbsp;DRILL</h1>
+      <div class="tag">// chord · degree · ear training station</div>
+    </div>
+  </div>
+
+  <!-- ================= SETTINGS ================= -->
+  <section id="setup" class="screen on">
+    <div class="panel">
+      <div class="grid">
+        <!-- KEY -->
+        <div class="field">
+          <div class="label"><b>🎚 Key</b><span class="val" id="keyVal">C</span></div>
+          <div class="chips" id="keyChips"></div>
+        </div>
+        <!-- HARMONY -->
+        <div class="field">
+          <div class="label"><b>🎼 Harmony</b></div>
+          <div class="chips">
+            <div class="chip sel" data-h="dia">DIATONIC</div>
+            <div class="chip" data-h="non">NON-DIATONIC</div>
+          </div>
+          <div class="label" style="margin-top:14px"><b>7th Chords</b></div>
+          <div class="chips">
+            <div class="chip sel" data-s="off">TRIAD</div>
+            <div class="chip" data-s="on">7TH</div>
+          </div>
+          <div class="label" style="margin-top:14px"><b>vii (7도) 코드</b></div>
+          <div class="chips">
+            <div class="chip" data-v="in">포함</div>
+            <div class="chip sel" data-v="out">제외</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <div class="label"><b>🔢 도수 종류 수</b><span class="val" id="degVal">4</span></div>
+          <input type="range" id="degRange" min="1" max="7" value="4" />
+          <div class="hint">연습에 등장할 서로 다른 도수(코드)의 개수</div>
+        </div>
+        <div class="field">
+          <div class="label"><b>🥁 Tempo</b><span class="val" id="bpmVal">92</span></div>
+          <input type="range" id="bpmRange" min="50" max="180" value="92" />
+          <div class="hint">BPM</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div class="field">
+          <div class="label"><b>📏 마디 수</b><span class="val" id="barVal">4</span></div>
+          <input type="range" id="barRange" min="1" max="8" value="4" />
+          <div class="hint">한 문제가 흐르는 길이</div>
+        </div>
+        <div class="field">
+          <div class="label"><b>🔁 코드 체인지 수</b><span class="val" id="chgVal">4</span></div>
+          <input type="range" id="chgRange" min="1" max="16" value="4" />
+          <div class="hint">한 문제의 코드 개수 (마디당 최대 4)</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="label"><b>🎯 정답 팔레트</b></div>
+        <div class="chips">
+          <div class="chip" data-pal="pool">후보만 (쉬움)</div>
+          <div class="chip sel" data-pal="full">전체 중 선택 (어려움)</div>
+        </div>
+        <div class="hint">POOL = 이번 세션에 실제로 등장하는 도수만 선택지로 제공 · FULL = 하모니 설정(다이어토닉/논다이어토닉, 7th 여부)에서 가능한 모든 도수를 선택지로 제공</div>
+      </div>
+
+      <div class="field">
+        <div class="label"><b>🔊 Instruments</b></div>
+        <div class="pads" id="pads">
+          <div class="pad on" data-inst="drums"><div class="led"></div><div class="ic">🥁</div><div class="nm">Drums</div></div>
+          <div class="pad on" data-inst="bass"><div class="led"></div><div class="ic">🎸</div><div class="nm">Bass</div></div>
+          <div class="pad" data-inst="piano"><div class="led"></div><div class="ic">🎹</div><div class="nm">Piano</div></div>
+          <div class="pad on" data-inst="guitar"><div class="led"></div><div class="ic">🪕</div><div class="nm">Guitar</div></div>
+        </div>
+      </div>
+
+      <div style="margin-top:22px">
+        <button class="btn" id="startBtn">▶ 트레이닝 시작</button>
+        <div class="hint">시작을 누르면 설정된 값으로 마디마다 코드가 계속 흘러갑니다. 귀로 도수를 따고 하단에서 정답을 골라 확인하세요.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= PLAY ================= -->
+  <section id="play" class="screen">
+    <div class="panel">
+      <div class="readout">
+        <div class="rd"><div class="k">Key</div><div class="v" id="rdKey">C</div></div>
+        <div class="rd"><div class="k">Mode</div><div class="v sm" id="rdMode">DIA · 7th</div></div>
+        <div class="rd"><div class="k">BPM</div><div class="v sm" id="rdBpm">92</div></div>
+        <div class="spacer"></div>
+        <div class="rd score"><div class="k">Score</div><div class="v" id="rdScore">0/0</div></div>
+        <div class="rd score"><div class="k">Streak</div><div class="v" id="rdStreak">0</div></div>
+      </div>
+
+      <div class="beats" id="beats"></div>
+      <div class="slots" id="slots"></div>
+
+      <div class="palette-label">◂ 정답 팔레트 — 도수를 골라 빈 칸을 채우세요</div>
+      <div class="palette" id="palette"></div>
+
+      <div class="controls">
+        <div class="ctl primary" id="playPause">⏸ 일시정지</div>
+        <div class="ctl good" id="checkBtn"><span class="dot"></span>확인</div>
+        <div class="ctl" id="revealBtn">정답 공개</div>
+        <div class="ctl" id="nextBtn">다음 문제 ▸</div>
+      </div>
+
+      <div class="live" id="liveToggles">
+        <div class="mini on" data-inst="drums"><span class="d"></span>DRUMS</div>
+        <div class="mini on" data-inst="bass"><span class="d"></span>BASS</div>
+        <div class="mini" data-inst="piano"><span class="d"></span>PIANO</div>
+        <div class="mini on" data-inst="guitar"><span class="d"></span>GUITAR</div>
+        <div class="spacer" style="flex:1"></div>
+        <div class="mini" id="tonicBtn">🎹 토닉 듣기</div>
+        <div class="mini" id="backBtn">⟲ 설정</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ============================================================
+   MUSIC THEORY
+   ============================================================ */
+const NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const QUAL = {
+  maj:[0,4,7], min:[0,3,7], dim:[0,3,6], aug:[0,4,8],
+  maj7:[0,4,7,11], m7:[0,3,7,10], '7':[0,4,7,10], m7b5:[0,3,6,10], dim7:[0,3,6,9]
+};
+const SUFFIX = {maj:'',min:'m',dim:'dim',aug:'aug',maj7:'maj7',m7:'m7','7':'7',m7b5:'m7♭5',dim7:'dim7'};
+
+function diatonic(seventh){
+  return seventh ? [
+    {off:0, q:'maj7', rn:'Imaj7'},
+    {off:2, q:'m7',   rn:'ii7'},
+    {off:4, q:'m7',   rn:'iii7'},
+    {off:5, q:'maj7', rn:'IVmaj7'},
+    {off:7, q:'7',    rn:'V7'},
+    {off:9, q:'m7',   rn:'vi7'},
+    {off:11,q:'m7b5', rn:'viiø7'},
+  ] : [
+    {off:0, q:'maj', rn:'I'},
+    {off:2, q:'min', rn:'ii'},
+    {off:4, q:'min', rn:'iii'},
+    {off:5, q:'maj', rn:'IV'},
+    {off:7, q:'maj', rn:'V'},
+    {off:9, q:'min', rn:'vi'},
+    {off:11,q:'dim', rn:'vii°'},
+  ];
+}
+function nonDiatonicExtras(seventh){
+  return seventh ? [
+    {off:2, q:'7',    rn:'V7/V'},
+    {off:9, q:'7',    rn:'V7/ii'},
+    {off:4, q:'7',    rn:'V7/vi'},
+    {off:11,q:'7',    rn:'V7/iii'},
+    {off:5, q:'m7',   rn:'iv7'},
+    {off:8, q:'maj7', rn:'♭VImaj7'},
+    {off:10,q:'7',    rn:'♭VII7'},
+    {off:3, q:'maj7', rn:'♭IIImaj7'},
+  ] : [
+    {off:5, q:'min', rn:'iv'},
+    {off:8, q:'maj', rn:'♭VI'},
+    {off:10,q:'maj', rn:'♭VII'},
+    {off:3, q:'maj', rn:'♭III'},
+    {off:1, q:'maj', rn:'♭II'},
+    {off:2, q:'maj', rn:'V/V'},
+    {off:9, q:'maj', rn:'V/ii'},
+    {off:4, q:'maj', rn:'V/vi'},
+  ];
+}
+function buildAllowedPool(non, seventh, excludeVii){
+  let pool = diatonic(seventh).slice();
+  if(non) pool = pool.concat(nonDiatonicExtras(seventh));
+  if(excludeVii) pool = pool.filter(spec => !spec.rn.startsWith('vii'));
+  return pool;
+}
+function chordMidi(spec, keyRootMidi){
+  const root = keyRootMidi + spec.off;
+  return QUAL[spec.q].map(i => root + i);
+}
+function chordName(spec, keyIndex){
+  const rootName = NOTES[(keyIndex + spec.off) % 12];
+  return rootName + SUFFIX[spec.q];
+}
+function midiToNote(m){ return NOTES[m%12] + (Math.floor(m/12)-1); }
+const rint = n => Math.floor(Math.random()*n);
+function sample(arr, n){
+  const a = arr.slice(), out=[];
+  while(out.length<n && a.length) out.push(a.splice(rint(a.length),1)[0]);
+  return out;
+}
+
+/* ============================================================
+   STATE
+   ============================================================ */
+const S = {
+  key:'C', keyIndex:0, keyRootMidi:60,
+  non:false, seventh:false, excludeVii:true,
+  degreeCount:4, bars:4, changes:4, bpm:92,
+  inst:{drums:true, bass:true, piano:false, guitar:true},
+  pool:[], fullPool:[], paletteMode:'full', progression:[], events:[],
+  guesses:[], activeSlot:0, revealed:false, graded:false,
+  score:{correct:0,total:0}, streak:0,
+  playing:false, activeBass:null
+};
+
+/* ============================================================
+   AUDIO ENGINE
+   ============================================================ */
+let A = null;        // instruments
+let chordPart=null, drumSeq=null;
+let audioReady=false;
+
+async function initAudio(){
+  if(audioReady) return;
+  await Tone.start();
+  // NOTE: no Tone.Freeverb / Tone.PluckSynth here — both rely on AudioWorkletNode
+  // internally (Tone's FeedbackCombFilter), which Chrome refuses outside a secure
+  // context (https/localhost). This app is opened as a plain local file://, so
+  // worklet-based nodes silently fail to initialize and produce total silence.
+  // Everything below is built from plain Delay/Filter/Gain nodes instead.
+  const limiter = new Tone.Limiter(-2).toDestination();
+
+  const piano = new Tone.PolySynth(Tone.Synth,{
+    oscillator:{type:'triangle'},
+    envelope:{attack:0.005, decay:0.9, sustain:0.28, release:1.3}
+  }); piano.volume.value=-11; piano.connect(limiter);
+
+  // real sampled acoustic guitar (General MIDI soundfont via smplr), not a synth
+  // approximation — fetches note samples over HTTPS from a public CDN, so it still
+  // works from file:// (no AudioWorklet involved, just AudioBufferSourceNode playback)
+  const gtrBody = new Tone.Filter(150,'highpass').connect(limiter);
+  let guitarSF = null;
+  if(window.SmplrSoundfont){
+    const rawCtx = Tone.getContext().rawContext;
+    const bridge = rawCtx.createGain();
+    Tone.connect(bridge, gtrBody);
+    guitarSF = window.SmplrSoundfont(rawCtx, {instrument:'acoustic_guitar_steel', destination: bridge});
+  }
+  function strumGuitar(notes, time, dur){
+    if(!guitarSF) return;
+    notes.forEach((nt,i)=> guitarSF.start({note: nt, time: time + i*0.032, duration: dur}));
+  }
+
+  const bass = new Tone.MonoSynth({
+    oscillator:{type:'sawtooth'},
+    filter:{Q:1,type:'lowpass'},
+    filterEnvelope:{attack:0.02,decay:0.2,sustain:0.3,baseFrequency:120,octaves:2.3},
+    envelope:{attack:0.01,decay:0.25,sustain:0.5,release:0.3}
+  }); bass.volume.value=-9; bass.connect(limiter);
+
+  const kick = new Tone.MembraneSynth({octaves:5,pitchDecay:0.05,
+    envelope:{attack:0.001,decay:0.4,sustain:0}}); kick.volume.value=-5; kick.connect(limiter);
+  const snare = new Tone.NoiseSynth({noise:{type:'white'},
+    envelope:{attack:0.001,decay:0.18,sustain:0}}); snare.volume.value=-14;
+  const snareFilter = new Tone.Filter(1800,'bandpass').connect(limiter); snare.connect(snareFilter);
+  const hat = new Tone.NoiseSynth({noise:{type:'white'},
+    envelope:{attack:0.001,decay:0.04,sustain:0}}); hat.volume.value=-24;
+  const hatFilter = new Tone.Filter(9000,'highpass').connect(limiter); hat.connect(hatFilter);
+
+  A = {piano,strumGuitar,bass,kick,snare,hat};
+
+  // persistent drum + bass sequence (1 bar, 16 steps)
+  drumSeq = new Tone.Sequence((time, step)=>{
+    if(S.inst.drums){
+      if(step%8===0) A.kick.triggerAttackRelease('C1','8n',time);
+      if(step===4||step===12) A.snare.triggerAttackRelease('16n',time);
+      if(step%2===0) A.hat.triggerAttackRelease('32n',time, step%4===0?0.5:0.9);
+    }
+    if(S.inst.bass && S.activeBass!=null && step%4===0){
+      A.bass.triggerAttackRelease(midiToNote(S.activeBass),'8n',time);
+    }
+  }, [...Array(16).keys()], '16n');
+  drumSeq.start(0);
+
+  audioReady=true;
+}
+
+function secPer16(){ return (60/Tone.Transport.bpm.value)/4; }
+
+function buildEvents(prog, bars){
+  const total = bars*16, n = prog.length;
+  const base = Math.floor(total/n); let rem = total - base*n;
+  const durs = prog.map((_,i)=> base + (i<rem?1:0));
+  const ev=[]; let acc=0;
+  for(let i=0;i<n;i++){
+    const bar=Math.floor(acc/16), r=acc%16, q=Math.floor(r/4), sx=r%4;
+    ev.push({idx:i, spec:prog[i], time:`${bar}:${q}:${sx}`, durSx:durs[i]});
+    acc+=durs[i];
+  }
+  return ev;
+}
+
+function scheduleProgression(){
+  if(chordPart){ chordPart.dispose(); chordPart=null; }
+  const events = S.events;
+  chordPart = new Tone.Part((time, ev)=>{
+    const notes = chordMidi(ev.spec, S.keyRootMidi).map(midiToNote);
+    const dur = Math.max(0.12, ev.durSx*secPer16()*0.96);
+    if(S.inst.piano) A.piano.triggerAttackRelease(notes, dur, time);
+    if(S.inst.guitar) A.strumGuitar(notes, time, Math.min(dur,0.9));
+    S.activeBass = chordMidi(ev.spec,S.keyRootMidi)[0] - 24;
+    Tone.Draw.schedule(()=>highlightSlot(ev.idx), time);
+  }, events.map(e=>[e.time, e]));
+  chordPart.loop = true;
+  chordPart.loopEnd = S.bars + 'm';
+  chordPart.start('@1m');
+}
+
+function playTonic(){
+  if(!audioReady) return;
+  const tonic = {off:0, q: S.seventh?'maj7':'maj'};
+  const rootMidi = chordMidi(tonic, S.keyRootMidi);
+  const notes = rootMidi.map(midiToNote);
+  const now = Tone.now();
+  const any = S.inst.piano || S.inst.guitar || S.inst.bass;
+  if(S.inst.piano || !any) A.piano.triggerAttackRelease(notes, 1.1, now);
+  if(S.inst.guitar) A.strumGuitar(notes, now, 1.0);
+  if(S.inst.bass) A.bass.triggerAttackRelease(midiToNote(rootMidi[0]-24), 1.0, now);
+}
+
+/* ============================================================
+   PROBLEM FLOW
+   ============================================================ */
+// Build a `changes`-length sequence drawn from `subset` such that every
+// chord in `subset` appears at least once, and no two adjacent slots repeat
+// the same chord (so every "change" actually changes).
+function buildProgression(subset, changes){
+  const n = Math.min(subset.length, changes);
+  const chosen = sample(subset, n);
+  // distribute `changes` slots across the n chosen chords as evenly as possible
+  const counts = chosen.map(()=>1);
+  let remaining = changes - n;
+  const order = sample(chosen.map((_,i)=>i), chosen.length);
+  let oi=0;
+  while(remaining>0){ counts[order[oi % order.length]]++; oi++; remaining--; }
+  // greedy arrangement: always place the most-remaining chord that isn't
+  // the previous slot's chord, so changes actually change where possible
+  const items = chosen.map((c,i)=>({chord:c, count:counts[i]}));
+  const prog = []; let last = null;
+  for(let step=0; step<changes; step++){
+    items.sort((a,b)=>b.count-a.count);
+    let pick = items.find(it=>it.count>0 && it.chord!==last);
+    if(!pick) pick = items.find(it=>it.count>0);
+    pick.count--; prog.push(pick.chord); last = pick.chord;
+  }
+  return prog;
+}
+function newProblem(){
+  const subsetSize = Math.min(S.degreeCount, S.fullPool.length);
+  S.pool = sample(S.fullPool, subsetSize);
+  S.progression = buildProgression(S.pool, S.changes);
+  S.events = buildEvents(S.progression, S.bars);
+  S.guesses = new Array(S.changes).fill(null);
+  S.activeSlot = 0; S.revealed=false; S.graded=false;
+  renderSlots();
+  renderPalette();
+  playTonic();
+  scheduleProgression();
+}
+
+function grade(){
+  if(S.graded) return;
+  if(S.guesses.some(g=>g===null)){ flashCheck(); return; }
+  let ok=0;
+  S.guesses.forEach((g,i)=>{ if(g.rn===S.progression[i].rn) ok++; });
+  S.score.total += S.changes;
+  S.score.correct += ok;
+  if(ok===S.changes){ S.streak++; } else { S.streak=0; }
+  S.revealed=true; S.graded=true;
+  renderSlots(); updateScore();
+}
+function reveal(){ S.revealed=true; renderSlots(); }
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function highlightSlot(idx){
+  document.querySelectorAll('.slot').forEach((el,i)=>{
+    el.classList.toggle('playing', i===idx);
+  });
+  const total = S.changes;
+  const beats = document.querySelectorAll('.beat');
+  // light beats progressively within the bar flow
+}
+let beatStep=0;
+
+function renderBeats(){
+  const el=document.getElementById('beats'); el.innerHTML='';
+  for(let i=0;i<4;i++){ const b=document.createElement('div'); b.className='beat'; el.appendChild(b); }
+}
+
+function renderSlots(){
+  const wrap=document.getElementById('slots'); wrap.innerHTML='';
+  S.progression.forEach((spec,i)=>{
+    const g=S.guesses[i];
+    const el=document.createElement('div');
+    el.className='slot';
+    if(i===S.activeSlot && !S.revealed) el.classList.add('sel');
+    let degText='?', chdText='';
+    if(S.revealed){
+      el.classList.add('revealed');
+      degText = spec.rn;
+      chdText = chordName(spec, S.keyIndex);
+      if(S.graded){
+        el.classList.add(g && g.rn===spec.rn ? 'correct':'wrong');
+      }
+    } else if(g){
+      degText='•';
+    }
+    el.innerHTML = `<div class="idx">${String(i+1).padStart(2,'0')}</div>
+      <div class="guess">${g? g.rn : '&nbsp;'}</div>
+      <div class="deg">${degText}</div>
+      <div class="chd">${chdText||'&nbsp;'}</div>`;
+    el.onclick=()=>{
+      if(S.revealed) return;
+      if(S.guesses[i]){ S.guesses[i]=null; S.activeSlot=i; }
+      else { S.activeSlot=i; }
+      renderSlots();
+    };
+    wrap.appendChild(el);
+  });
+}
+
+function renderPalette(){
+  const wrap=document.getElementById('palette'); wrap.innerHTML='';
+  const source = S.paletteMode==='full'
+    ? S.fullPool.slice().sort((a,b)=>a.off-b.off)
+    : S.pool;
+  source.forEach(spec=>{
+    const b=document.createElement('div'); b.className='pbtn'; b.textContent=spec.rn;
+    b.onclick=()=>{
+      if(S.revealed) return;
+      let slot=S.activeSlot;
+      if(S.guesses[slot]!=null){
+        slot=S.guesses.findIndex(x=>x===null);
+        if(slot===-1) slot=S.activeSlot;
+      }
+      S.guesses[slot]=spec;
+      const next=S.guesses.findIndex(x=>x===null);
+      S.activeSlot = next===-1? slot : next;
+      renderSlots();
+    };
+    wrap.appendChild(b);
+  });
+}
+
+function updateScore(){
+  document.getElementById('rdScore').textContent = `${S.score.correct}/${S.score.total}`;
+  document.getElementById('rdStreak').textContent = S.streak;
+}
+function flashCheck(){
+  const c=document.getElementById('checkBtn');
+  c.style.borderColor='var(--red)'; c.style.color='var(--red)';
+  setTimeout(()=>{ c.style.borderColor=''; c.style.color=''; },450);
+}
+
+/* ============================================================
+   SETTINGS UI
+   ============================================================ */
+const keyChips=document.getElementById('keyChips');
+['RANDOM',...NOTES].forEach(k=>{
+  const c=document.createElement('div'); c.className='chip'+(k==='C'?' sel':'');
+  c.textContent=k; c.dataset.key=k; keyChips.appendChild(c);
+});
+keyChips.onclick=e=>{
+  const c=e.target.closest('.chip'); if(!c) return;
+  keyChips.querySelectorAll('.chip').forEach(x=>x.classList.remove('sel'));
+  c.classList.add('sel');
+  const k=c.dataset.key;
+  S.key = k==='RANDOM'?'random':k;
+  document.getElementById('keyVal').textContent = k;
+};
+
+document.querySelectorAll('[data-h]').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('[data-h]').forEach(x=>x.classList.remove('sel'));
+  c.classList.add('sel'); S.non = c.dataset.h==='non'; refreshDegMax();
+});
+document.querySelectorAll('[data-s]').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('[data-s]').forEach(x=>x.classList.remove('sel'));
+  c.classList.add('sel'); S.seventh = c.dataset.s==='on'; refreshDegMax();
+});
+document.querySelectorAll('[data-v]').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('[data-v]').forEach(x=>x.classList.remove('sel'));
+  c.classList.add('sel'); S.excludeVii = c.dataset.v==='out'; refreshDegMax();
+});
+document.querySelectorAll('[data-pal]').forEach(c=>c.onclick=()=>{
+  document.querySelectorAll('[data-pal]').forEach(x=>x.classList.remove('sel'));
+  c.classList.add('sel'); S.paletteMode = c.dataset.pal;
+});
+
+function bindRange(id,valId,key,fmt){
+  const r=document.getElementById(id), v=document.getElementById(valId);
+  const upd=()=>{ S[key]=+r.value; v.textContent=fmt?fmt(+r.value):r.value;
+    r.style.setProperty('--p', ((r.value-r.min)/(r.max-r.min)*100)+'%'); };
+  r.oninput=upd; upd();
+}
+bindRange('degRange','degVal','degreeCount');
+bindRange('bpmRange','bpmVal','bpm');
+bindRange('barRange','barVal','bars');
+bindRange('chgRange','chgVal','changes');
+
+function refreshDegMax(){
+  const max = buildAllowedPool(S.non,S.seventh,S.excludeVii).length;
+  const r=document.getElementById('degRange'); r.max=max;
+  if(+r.value>max){ r.value=max; }
+  r.dispatchEvent(new Event('input'));
+}
+refreshDegMax();
+
+document.getElementById('pads').onclick=e=>{
+  const p=e.target.closest('.pad'); if(!p) return;
+  p.classList.toggle('on');
+  S.inst[p.dataset.inst]=p.classList.contains('on');
+  syncLiveToggles();
+};
+
+function syncLiveToggles(){
+  document.querySelectorAll('#liveToggles .mini[data-inst]').forEach(m=>{
+    m.classList.toggle('on', S.inst[m.dataset.inst]);
+  });
+  document.querySelectorAll('#pads .pad').forEach(p=>{
+    p.classList.toggle('on', S.inst[p.dataset.inst]);
+  });
+}
+
+/* ============================================================
+   START / NAV
+   ============================================================ */
+document.getElementById('startBtn').onclick=async ()=>{
+  // clamp changes to musical max (4 per bar)
+  S.changes = Math.min(S.changes, S.bars*4);
+  // resolve key
+  S.keyIndex = S.key==='random'? rint(12) : NOTES.indexOf(S.key);
+  S.keyRootMidi = 60 + S.keyIndex;
+  // build session pool
+  const allowed = buildAllowedPool(S.non, S.seventh, S.excludeVii);
+  S.fullPool = allowed;
+  S.degreeCount = Math.min(S.degreeCount, allowed.length);
+  S.score={correct:0,total:0}; S.streak=0;
+
+  await initAudio();
+  Tone.Transport.bpm.value = S.bpm;
+
+  // readouts
+  document.getElementById('rdKey').textContent = NOTES[S.keyIndex];
+  document.getElementById('rdMode').textContent = (S.non?'NON':'DIA')+' · '+(S.seventh?'7th':'Triad');
+  document.getElementById('rdBpm').textContent = S.bpm;
+  updateScore();
+  renderBeats(); syncLiveToggles();
+
+  document.getElementById('setup').classList.remove('on');
+  document.getElementById('play').classList.add('on');
+
+  Tone.Transport.start();
+  startBeatClock();
+  S.playing=true;
+  newProblem();
+};
+
+// beat clock for visual metronome
+let beatClockId=null;
+function startBeatClock(){
+  if(beatClockId) return;
+  beatClockId = Tone.Transport.scheduleRepeat((time)=>{
+    Tone.Draw.schedule(()=>{
+      const beats=document.querySelectorAll('.beat');
+      beats.forEach((b,i)=>b.classList.toggle('hit', i===beatStep));
+      beatStep=(beatStep+1)%4;
+    }, time);
+  }, '4n');
+}
+
+document.getElementById('nextBtn').onclick=()=> newProblem();
+document.getElementById('checkBtn').onclick=()=> grade();
+document.getElementById('revealBtn').onclick=()=> reveal();
+document.getElementById('tonicBtn').onclick=()=> playTonic();
+
+document.getElementById('playPause').onclick=function(){
+  if(S.playing){ Tone.Transport.pause(); this.textContent='▶ 재생'; }
+  else { Tone.Transport.start(); this.textContent='⏸ 일시정지'; }
+  S.playing=!S.playing;
+};
+
+document.getElementById('liveToggles').onclick=e=>{
+  const m=e.target.closest('.mini[data-inst]'); if(!m) return;
+  S.inst[m.dataset.inst]=!S.inst[m.dataset.inst];
+  syncLiveToggles();
+};
+
+document.getElementById('backBtn').onclick=()=>{
+  Tone.Transport.stop();
+  if(chordPart){ chordPart.dispose(); chordPart=null; }
+  S.playing=false;
+  document.getElementById('playPause').textContent='⏸ 일시정지';
+  beatStep=0;
+  document.getElementById('play').classList.remove('on');
+  document.getElementById('setup').classList.add('on');
+};
+</script>
+</body>
+</html>
